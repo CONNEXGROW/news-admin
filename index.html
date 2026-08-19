@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NewsBox Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f5f5;color:#222}
+button,input,textarea,select{font:inherit}button{cursor:pointer}
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-box{width:100%;max-width:400px;background:#fff;padding:30px;border-radius:16px;box-shadow:0 5px 25px #0002}
+h1,h2{margin-top:0}
+input,textarea,select{width:100%;padding:12px;margin:7px 0 14px;border:1px solid #ddd;border-radius:9px;outline:none}
+textarea{min-height:100px;resize:vertical}
+input:focus,textarea:focus,select:focus{border-color:#ff4b00}
+.btn{border:0;border-radius:9px;padding:11px 16px;background:#ff4b00;color:#fff;font-weight:bold}
+.btn.gray{background:#666}.btn.red{background:#d60000}
+.btn.blue{background:#1976d2}.hidden{display:none}
+header{background:#fff;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px #0001;position:sticky;top:0;z-index:5}
+header h2{margin:0;color:#ff4b00}
+.container{max-width:1100px;margin:auto;padding:20px}
+.stats{display:flex;gap:15px;margin-bottom:20px}
+.stat{background:#fff;padding:18px;border-radius:12px;flex:1;box-shadow:0 2px 8px #0001}
+.stat b{font-size:25px}
+.panel{background:#fff;padding:20px;border-radius:14px;margin-bottom:20px;box-shadow:0 2px 8px #0001}
+.news{border:1px solid #eee;padding:15px;border-radius:12px;margin-bottom:12px;display:flex;gap:15px;align-items:flex-start}
+.news img{width:140px;height:90px;object-fit:cover;border-radius:8px;background:#eee}
+.news-info{flex:1;min-width:0}
+.news-title{font-weight:bold;font-size:17px;margin-bottom:6px}
+.meta{color:#777;font-size:13px;margin-bottom:8px}
+.desc{font-size:14px;color:#555;margin:8px 0}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{border:0;padding:8px 12px;border-radius:7px;color:#fff;font-weight:bold}
+.edit{background:#1976d2}.delete{background:#d60000}.added-badge{display:inline-block;background:#087b08;color:#fff;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:bold;margin-left:6px}
+#message{padding:10px;border-radius:8px;margin-bottom:15px;display:none}
+.image-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.image-row input{flex:1;min-width:250px}
+.preview{max-width:180px;max-height:110px;border-radius:8px;object-fit:cover;border:1px solid #ddd;display:none}
+.small{font-size:12px;color:#777}
+.top-actions{display:flex;gap:10px;align-items:center}
+@media(max-width:650px){
+.stats{flex-direction:column}.news{flex-direction:column}.news img{width:100%;height:180px}
+header{padding:12px}.container{padding:12px}
+}
+.fetch-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.fetch-grid label{font-size:13px;font-weight:bold;color:#555}
+.fetch-grid input,.fetch-grid select{margin:7px 0 0}
+.available{margin-top:10px;font-size:13px;color:#555}
+.fetch-status{margin-top:12px;font-weight:bold}
+@media(max-width:650px){.fetch-grid{grid-template-columns:1fr}.fetch-grid .btn{width:100%}}
+</style>
+</head>
+<body>
+
+<div id="loginPage" class="login">
+<div class="login-box">
+<h1>NewsBox Admin</h1>
+<p>Admin login</p>
+<input id="loginEmail" type="email" placeholder="Admin email">
+<input id="loginPassword" type="password" placeholder="Password">
+<button class="btn" style="width:100%" onclick="login()">Login</button>
+<p id="loginError" style="color:red"></p>
+</div>
+</div>
+
+<div id="adminPage" class="hidden">
+<header>
+<h2>NewsBox Admin</h2>
+<div class="top-actions">
+<span id="adminEmail" class="small"></span>
+<button class="btn gray" onclick="logout()">Logout</button>
+</div>
+</header>
+
+<div class="container">
+<div id="message"></div>
+
+<div class="stats">
+<div class="stat"><div>Total News</div><b id="totalNews">0</b></div>
+<div class="stat"><div>Admin</div><b style="font-size:18px">ACTIVE</b></div>
+</div>
+
+
+<div class="panel">
+<h2>Fetch News from API</h2>
+<div class="fetch-grid">
+<div>
+<label for="fetchCount">Number of news</label>
+<input id="fetchCount" type="number" min="1" max="100" value="10" placeholder="10">
+</div>
+<div>
+<label for="fetchCategory">Category</label>
+<select id="fetchCategory">
+<option>India</option><option>World</option><option>Business</option>
+<option>Technology</option><option>Sports</option><option>Entertainment</option>
+</select>
+</div>
+<button class="btn" onclick="fetchNewsFromApi()">Fetch News</button>
+</div>
+<div id="availableNews" class="available">Available: —</div>
+<div id="fetchStatus" class="fetch-status"></div>
+<div class="small">News is added to Admin first, so you can edit or delete it before users see it.</div>
+</div>
+
+<div class="panel">
+<h2 id="formTitle">Add News</h2>
+
+<input id="newsTitle" placeholder="News title">
+<textarea id="newsDescription" placeholder="News description"></textarea>
+
+<label><b>Image URL</b></label>
+<input id="newsImage" placeholder="https://example.com/image.jpg" oninput="previewUrl()">
+
+<div class="small">OR upload an image from your computer:</div>
+<input id="newsImageFile" type="file" accept="image/*" onchange="previewFile()">
+<img id="imagePreview" class="preview">
+
+<input id="newsUrl" placeholder="Article URL">
+<input id="newsSource" placeholder="Source name">
+
+<select id="newsCategory">
+<option>India</option><option>World</option><option>Business</option>
+<option>Technology</option><option>Sports</option><option>Entertainment</option>
+</select>
+
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<button class="btn" onclick="saveNews()"><span id="saveText">Add News</span></button>
+<button id="cancelBtn" class="btn gray hidden" onclick="cancelEdit()">Cancel</button>
+</div>
+</div>
+
+<div class="panel">
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<input id="search" placeholder="Search title, source or category..." oninput="renderNews()" style="margin:0;flex:1">
+<button class="btn" onclick="loadNews()">Refresh</button>
+</div>
+<br>
+<div id="newsList">Loading...</div>
+</div>
+</div>
+</div>
+
+<script>
+const SUPABASE_URL="https://qqfgxtrvobshpxyimfnf.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_U_ueFhH6T1pmq2-qn00Pgg_05dB70yo";
+const STORAGE_BUCKET="news-images";
+
+const supabaseClient=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+
+let newsData=[];
+let editingId=null;
+
+async function login(){
+ const email=document.getElementById("loginEmail").value.trim();
+ const password=document.getElementById("loginPassword").value;
+ const error=document.getElementById("loginError");
+ error.textContent="";
+ if(!email||!password){error.textContent="Email and password required";return}
+ const {data,error:loginError}=await supabaseClient.auth.signInWithPassword({email,password});
+ if(loginError){error.textContent=loginError.message;return}
+ await checkAdmin();
+}
+
+async function checkAdmin(){
+ const {data:{user}}=await supabaseClient.auth.getUser();
+ if(!user){showLogin();return}
+
+ const {data,error}=await supabaseClient.from("admin_users")
+   .select("user_id").eq("user_id",user.id).maybeSingle();
+
+ if(error||!data){
+   await supabaseClient.auth.signOut();
+   document.getElementById("loginError").textContent="Access denied. You are not an admin.";
+   showLogin(); return;
+ }
+
+ document.getElementById("adminEmail").textContent=user.email||"";
+ document.getElementById("loginPage").classList.add("hidden");
+ document.getElementById("adminPage").classList.remove("hidden");
+ loadNews();
+}
+
+async function logout(){
+ await supabaseClient.auth.signOut();
+ showLogin();
+}
+function showLogin(){
+ document.getElementById("loginPage").classList.remove("hidden");
+ document.getElementById("adminPage").classList.add("hidden");
+}
+
+async function loadNews(){
+ const list=document.getElementById("newsList");
+ list.innerHTML="Loading...";
+ const {data,error}=await supabaseClient.from("news")
+   .select("*").order("published_at",{ascending:false});
+ if(error){
+   list.innerHTML=`<p style="color:red">${escapeHtml(error.message)}</p>`;
+   return;
+ }
+ newsData=data||[];
+ document.getElementById("totalNews").textContent=newsData.length;
+ renderNews();
+}
+
+function renderNews(){
+ const list=document.getElementById("newsList");
+ const query=document.getElementById("search").value.toLowerCase().trim();
+
+ const filtered=newsData.filter(n =>
+   (n.title||"").toLowerCase().includes(query) ||
+   (n.source||"").toLowerCase().includes(query) ||
+   (n.category||"").toLowerCase().includes(query)
+ );
+
+ if(!filtered.length){list.innerHTML="<p>No news found.</p>";return}
+
+ list.innerHTML=filtered.map(n=>{
+   const image=n.image_url||"";
+   return `<div class="news">
+     ${image
+       ? `<img src="${escapeAttr(image)}" onerror="this.style.display='none'">`
+       : `<div style="width:140px;height:90px;background:#eee;border-radius:8px"></div>`}
+     <div class="news-info">
+       <div class="news-title">${escapeHtml(n.title||"")} <span class="added-badge">✓ ADDED</span></div>
+       <div class="meta">${escapeHtml(n.source||"Unknown source")} • ${escapeHtml(n.category||"News")} • ${formatDate(n.published_at)}</div>
+       <div class="desc">${escapeHtml(n.description||"")}</div>
+       <div class="actions">
+         <button class="edit" onclick="editNews('${n.id}')">Edit</button>
+         <button class="delete" onclick="deleteNews('${n.id}')">Delete</button>
+         ${n.source_url ? `<button class="btn gray" onclick="window.open('${escapeAttr(n.source_url)}','_blank')">Open</button>` : ""}
+       </div>
+     </div>
+   </div>`;
+ }).join("");
+}
+
+
+async function fetchNewsFromApi(){
+  const countEl=document.getElementById("fetchCount");
+  const category=document.getElementById("fetchCategory").value;
+  const status=document.getElementById("fetchStatus");
+  const available=document.getElementById("availableNews");
+
+  let requested=parseInt(countEl.value,10);
+  if(!Number.isFinite(requested)||requested<1){
+    showMessage("Enter a valid number of news",true);
+    return;
+  }
+
+  requested=Math.min(requested,100);
+  countEl.value=requested;
+  status.textContent="Checking for fresh news...";
+  available.textContent="Available: checking...";
+
+  try{
+    const {data:existingRows,error:existingError}=await supabaseClient
+      .from("news")
+      .select("source_url")
+      .eq("category",category);
+
+    if(existingError) throw existingError;
+
+    const existingUrls=new Set(
+      (existingRows||[])
+        .map(row=>String(row?.source_url||"").trim())
+        .filter(Boolean)
+    );
+
+    const {data,error}=await supabaseClient.functions.invoke("fetch-news",{
+      body:{category:category,limit:Math.max(requested,10),preview:true}
+    });
+
+    if(error) throw error;
+
+    const allArticles=Array.isArray(data?.articles)?data.articles:[];
+
+    const freshArticles=[];
+    const seenFresh=new Set();
+
+    for(const article of allArticles){
+      const url=String(article?.url || article?.source_url || "").trim();
+      if(!url || existingUrls.has(url) || seenFresh.has(url)) continue;
+      seenFresh.add(url);
+      freshArticles.push(article);
+    }
+
+    const freshAvailable=freshArticles.length;
+    available.textContent=`Available: ${freshAvailable}`;
+
+    if(freshAvailable===0){
+      status.textContent=`No new ${category} news available right now.`;
+      showMessage(`No new ${category} news available right now.`);
+      return;
+    }
+
+    const maxAdd=Math.min(requested,freshAvailable);
+
+    const confirmed=confirm(
+      `Are you sure you want to add ${maxAdd} news of ${category} category?\n\n` +
+      `Fresh news available: ${freshAvailable}\n` +
+      `News to add: ${maxAdd}\n\n` +
+      `Only these ${maxAdd} news will be added.`
+    );
+
+    if(!confirmed){
+      status.textContent="Cancelled. No news was added.";
+      showMessage("Cancelled. No news was added.");
+      return;
+    }
+
+    const rowsToInsert=freshArticles.slice(0,maxAdd).map(article=>({
+      title:article.title || "No headline",
+      description:article.description || "",
+      image_url:article.image_url || article.image || "",
+      source_url:article.url || article.source_url || "",
+      source:article.source || "",
+      category:category,
+      published_at:article.published_at || new Date().toISOString()
+    }));
+
+    const {data:insertedRows,error:insertError}=await supabaseClient
+      .from("news")
+      .insert(rowsToInsert)
+      .select();
+
+    if(insertError) throw insertError;
+
+    await loadNews();
+
+    status.textContent=`${insertedRows.length} ${category} news added successfully.`;
+    showMessage(`✓ ${insertedRows.length} ${category} news added successfully.`);
+
+  }catch(error){
+    console.error(error);
+    status.textContent="Fetch failed.";
+    available.textContent="Available: —";
+    showMessage(error?.message||"Unable to fetch news",true);
+  }
+}
+
+async function saveNews(){
+ const title=document.getElementById("newsTitle").value.trim();
+ const description=document.getElementById("newsDescription").value.trim();
+ const imageUrl=document.getElementById("newsImage").value.trim();
+ const file=document.getElementById("newsImageFile").files[0];
+ const url=document.getElementById("newsUrl").value.trim();
+ const source=document.getElementById("newsSource").value.trim();
+ const category=document.getElementById("newsCategory").value;
+
+ if(!title){showMessage("News title is required",true);return}
+
+ let finalImage=imageUrl;
+
+ if(file){
+   const allowed=["image/jpeg","image/png","image/webp","image/gif"];
+   if(!allowed.includes(file.type)){showMessage("Only JPG, PNG, WEBP or GIF images are allowed",true);return}
+   if(file.size>5*1024*1024){showMessage("Image must be below 5 MB",true);return}
+
+   showMessage("Uploading image...");
+   const ext=(file.name.split(".").pop()||"jpg").toLowerCase();
+   const path=`${crypto.randomUUID()}.${ext}`;
+
+   const {error:uploadError}=await supabaseClient.storage
+      .from(STORAGE_BUCKET).upload(path,file,{upsert:false,contentType:file.type});
+
+   if(uploadError){
+     showMessage("Image upload failed: "+uploadError.message,true);return;
+   }
+
+   const {data:publicData}=supabaseClient.storage
+      .from(STORAGE_BUCKET).getPublicUrl(path);
+
+   finalImage=publicData.publicUrl;
+ }
+
+ const payload={
+   title,
+   description,
+   image_url:finalImage,
+   source_url:url,
+   source,
+   category,
+   published_at:editingId
+      ? (newsData.find(n=>String(n.id)===String(editingId))?.published_at || new Date().toISOString())
+      : new Date().toISOString()
+ };
+
+ let result;
+ if(editingId){
+   result=await supabaseClient.from("news").update(payload).eq("id",editingId);
+ }else{
+   result=await supabaseClient
+     .from("news")
+     .insert(payload)
+     .select()
+     .single();
+ }
+
+ if(result.error){showMessage(result.error.message,true);return}
+
+ if(!editingId){
+   const insertedNews=result.data;
+
+   const {data:notifyData,error:notifyError}=await supabaseClient.functions.invoke(
+     "send-news-notification",
+     {
+       body:{
+         record: insertedNews,
+         type:"INSERT",
+         table:"news",
+         schema:"public"
+       }
+     }
+   );
+
+   if(notifyError){
+     console.error("Notification function error:", notifyError);
+     showMessage("News added, but notification failed: "+notifyError.message,true);
+   }else if(notifyData?.success === false){
+     console.error("Notification failed:", notifyData);
+     showMessage("News added, but notification failed.",true);
+   }else{
+     showMessage("News added and notification sent successfully");
+   }
+ }else{
+   showMessage("News updated successfully");
+ }
+
+ cancelEdit();
+ await loadNews();
+}
+
+function editNews(id){
+ const news=newsData.find(n=>String(n.id)===String(id));
+ if(!news)return;
+ editingId=id;
+
+ document.getElementById("newsTitle").value=news.title||"";
+ document.getElementById("newsDescription").value=news.description||"";
+ document.getElementById("newsImage").value=news.image_url||"";
+ document.getElementById("newsImageFile").value="";
+ document.getElementById("newsUrl").value=news.source_url||"";
+ document.getElementById("newsSource").value=news.source||"";
+ document.getElementById("newsCategory").value=news.category||"General";
+
+ document.getElementById("formTitle").textContent="Edit News";
+ document.getElementById("saveText").textContent="Update News";
+ document.getElementById("cancelBtn").classList.remove("hidden");
+ previewUrl();
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function cancelEdit(){
+ editingId=null;
+ document.getElementById("newsTitle").value="";
+ document.getElementById("newsDescription").value="";
+ document.getElementById("newsImage").value="";
+ document.getElementById("newsImageFile").value="";
+ document.getElementById("newsUrl").value="";
+ document.getElementById("newsSource").value="";
+ document.getElementById("newsCategory").value="India";
+ document.getElementById("formTitle").textContent="Add News";
+ document.getElementById("saveText").textContent="Add News";
+ document.getElementById("cancelBtn").classList.add("hidden");
+ document.getElementById("imagePreview").style.display="none";
+}
+
+async function deleteNews(id){
+ const news=newsData.find(n=>String(n.id)===String(id));
+ if(!news)return;
+ if(!confirm("Delete this news?\\n\\n"+news.title))return;
+
+ const {error}=await supabaseClient.from("news").delete().eq("id",id);
+ if(error){showMessage(error.message,true);return}
+ showMessage("News deleted successfully");
+ await loadNews();
+}
+
+function previewUrl(){
+ const url=document.getElementById("newsImage").value.trim();
+ const img=document.getElementById("imagePreview");
+ if(url){
+   img.src=url;
+   img.style.display="block";
+ }else{
+   img.style.display="none";
+ }
+}
+
+function previewFile(){
+ const file=document.getElementById("newsImageFile").files[0];
+ const img=document.getElementById("imagePreview");
+ if(!file){previewUrl();return}
+ img.src=URL.createObjectURL(file);
+ img.style.display="block";
+}
+
+function showMessage(message,error=false){
+ const box=document.getElementById("message");
+ box.textContent=message;
+ box.style.display="block";
+ box.style.background=error?"#ffdede":"#dff7df";
+ box.style.color=error?"#b00000":"#087b08";
+ setTimeout(()=>box.style.display="none",4000);
+}
+
+function formatDate(value){
+ if(!value)return "";
+ const d=new Date(value);
+ if(Number.isNaN(d.getTime()))return "";
+ return d.toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+}
+
+function escapeHtml(value){
+ return String(value)
+   .replaceAll("&","&amp;").replaceAll("<","&lt;")
+   .replaceAll(">","&gt;").replaceAll('"',"&quot;")
+   .replaceAll("'","&#039;");
+}
+function escapeAttr(value){return escapeHtml(value)}
+
+(async function(){
+ const {data:{session}}=await supabaseClient.auth.getSession();
+ if(session)await checkAdmin();
+})();
+</script>
+</body>
+</html>
